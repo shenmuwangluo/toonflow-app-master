@@ -40,7 +40,7 @@ if (hasChecksum || existsSync(join(publicDir, checksumName))) {
 }
 files.push(manifestName);
 if (manifest.platform === "macos" && manifest.pkg !== undefined) {
-  const pkgName = `toonflow-${version}-macos-${manifest.arch}.pkg`;
+  const pkgName = `weixiangShortvideo-${version}-macos-${manifest.arch}.pkg`;
   if (manifest.pkg?.file !== pkgName || !names.includes(pkgName)) throw new Error("macOS 更新清单引用的 PKG 安装包不存在或文件名无效");
   const pkg = file(join(artifactDir, pkgName));
   if (pkg.size <= 0 || pkg.size !== manifest.pkg.size) throw new Error("macOS 安装包大小与更新清单不一致");

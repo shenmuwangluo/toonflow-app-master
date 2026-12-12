@@ -5,6 +5,12 @@ export type MediaProviderModel = {
   [key: string]: unknown;
 };
 
+export type MediaProviderAction = {
+  id: string;
+  label: string;
+  busyLabel?: string;
+};
+
 export type MediaProvider = {
   fileName: string;
   id: string;
@@ -15,6 +21,7 @@ export type MediaProvider = {
   modelsUrl?: string;
   rules?: Record<string, unknown>[];
   models: MediaProviderModel[];
+  actions?: MediaProviderAction[];
   revision: string;
   loadError?: string;
 };

@@ -7,6 +7,7 @@ import * as mediaGeneration from "@/utils/media/generation";
 import * as mediaSchemas from "@/utils/media/schemas";
 import * as mediaTasks from "@/utils/media/tasks";
 import * as mediaProvider from "@/utils/media/provider";
+import * as providerActions from "@/utils/media/providerActions";
 import * as builtinProvider from "@/utils/media/builtin";
 import * as mediaBilling from "@/utils/media/billing";
 import * as mediaPreview from "@/utils/media/preview";
@@ -54,6 +55,7 @@ export default {
   mediaSchemas,
   mediaTasks,
   mediaProvider,
+  providerActions,
   builtinProvider,
   mediaBilling,
   mediaPreview,

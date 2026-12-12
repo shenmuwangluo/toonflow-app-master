@@ -1,6 +1,7 @@
 import { t, translateMessage, validationOptions } from "@/lib/i18n";
 
 import { createHash } from "node:crypto";
+import { startActionJob } from "@/utils/media/providerActions";
 import { lstat, mkdir, readFile, readdir, unlink, writeAtomicSync } from "@toonflow/file";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -27,6 +28,11 @@ const providerIdSchema = z.string().max(96).regex(/^[a-z][a-zA-Z0-9]*$/)
   .refine(value => !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(value), "供应商 ID 不能是系统保留文件名");
 export const mediaProviderFileSchema = z.string().refine(value => value.endsWith(".ts") && providerIdSchema.safeParse(value.slice(0, -3)).success, "供应商文件名无效");
 const providerRulesSchema = z.array(z.record(z.string(), z.json()));
+const providerActionsSchema = z.array(z.object({
+  id: z.string().min(1).max(64).regex(/^[a-z][a-zA-Z0-9]*$/, "按钮 ID 必须为小驼峰"),
+  label: z.string().min(1).max(40).refine(value => !!value.trim()),
+  busyLabel: z.string().min(1).max(40).optional(),
+}).catchall(z.json())).max(10).refine(list => new Set(list.map(item => item.id)).size === list.length, "按钮 ID 不能重复");
 export const mediaModelsSchema = z.array(z.object({
   id: z.string().min(1).max(200).refine(value => !!value.trim()),
   label: z.string().min(1).max(200).refine(value => !!value.trim()),
@@ -366,14 +372,16 @@ function parseProvider(source: string, accountLanguage = false) {
   if (!models.success) invalid(models.error.issues.map(issue => translateMessage(issue.message)).join("; "));
   const rules = providerRulesSchema.safeParse(value("rules") ?? []);
   if (!rules.success) invalid("供应商 rules 必须为表单配置对象数组");
-  return { object, value, modelProperty: entries.get("models"), id: id as string, label, icon, version: version?.trim(), readme, modelsUrl: modelsUrl as string | undefined, rules: rules.data, models: models.data,
+  const actions = providerActionsSchema.safeParse(value("actions") ?? []);
+  if (!actions.success) invalid(actions.error.issues.map(issue => translateMessage(issue.message)).join("; "));
+  return { object, value, modelProperty: entries.get("models"), id: id as string, label, icon, version: version?.trim(), readme, modelsUrl: modelsUrl as string | undefined, rules: rules.data, actions: actions.data, models: models.data,
     supportsPrice: entries.has("getPrice"), supportsBalance: entries.has("getBalance"), terminal: usesTerminal(module.program) };
 }
 
 function metadata(fileName: string, source: string) {
-  const { id, label, icon, version, readme, modelsUrl, rules, models, supportsPrice, supportsBalance, terminal } = parseProvider(source);
+  const { id, label, icon, version, readme, modelsUrl, rules, actions, models, supportsPrice, supportsBalance, terminal } = parseProvider(source);
   if (fileName !== `${id}.ts`) invalid("供应商 ID 与文件名不一致");
-  return { fileName, id, label, icon, version, readme, modelsUrl, rules, models,
+  return { fileName, id, label, icon, version, readme, modelsUrl, rules, actions, models,
     supportsPrice, supportsBalance, terminal, revision: createHash("sha256").update(source).digest("hex"), loadError: "" };
 }
 
@@ -767,4 +775,25 @@ export async function loadMediaProviderSource(source: string, config: Record<str
     } });
   }
   return provider;
+}
+
+export async function startMediaProviderAction(fileName: string, actionId: string, state: string) {
+  if (!mediaProviderFileSchema.safeParse(fileName).success) invalid("供应商文件名无效");
+  if (fileName.toLowerCase() === "toonflow.ts") invalid("Toonflow 供应商不支持自定义按钮");
+  const provider = await getMediaProvider(fileName.slice(0, -3));
+  if (provider.loadError) invalid("供应商代码有错误，请先修复");
+  const action = provider.actions.find(item => item.id === actionId);
+  if (!action) invalid("供应商未声明该按钮");
+  return startActionJob({ fileName, actionId, label: action.label }, async () => {
+    const configurations = conf.get("settings.mediaProviderConfigs");
+    const current = configurations && typeof configurations === "object" && !Array.isArray(configurations)
+      ? (configurations as Record<string, unknown>)[provider.id] : undefined;
+    const config = current && typeof current === "object" && !Array.isArray(current) ? current as Record<string, unknown> : {};
+    const loaded = await loadMediaProviderSource(provider.source, config);
+    const runner = (loaded as unknown as { runAction?: (actionId: string, state: string) => unknown }).runAction;
+    if (typeof runner !== "function") invalid("供应商未实现按钮操作");
+    const result = z.object({ state: z.string().max(256), label: z.string().min(1).max(40) }).safeParse(await runner.call(loaded, actionId, state));
+    if (!result.success) invalid("供应商按钮返回值无效，需返回 { state, label }");
+    return { state: result.data.state, label: result.data.label };
+  });
 }

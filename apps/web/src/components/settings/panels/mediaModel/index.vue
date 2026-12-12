@@ -15,10 +15,20 @@
         </div>
         <el-alert v-if="item.loadError" :title="item.loadError" type="error" :closable="false" showIcon />
         <div class="providerFooter">
-          <div class="providerMeta">
-            <el-tag v-if="item.version" size="small" type="info" effect="plain">v{{ item.version }}</el-tag>
-            <el-tag v-if="upgradeVersion(item)" size="small" type="warning" effect="plain">可升级至 v{{ upgradeVersion(item) }}</el-tag>
-            <el-text size="small" type="info">{{ item.models.length }} 个模型</el-text>
+          <div class="providerTopRow">
+            <div class="providerMeta">
+              <el-tag v-if="item.version" size="small" type="info" effect="plain">v{{ item.version }}</el-tag>
+              <el-tag v-if="upgradeVersion(item)" size="small" type="warning" effect="plain">可升级至 v{{ upgradeVersion(item) }}</el-tag>
+              <el-text size="small" type="info">{{ item.models.length }} 个模型</el-text>
+            </div>
+            <div v-if="item.actions?.length" class="providerButtonRow">
+              <el-button v-for="action in item.actions ?? []" :key="action.id" text
+                :loading="!!actionStates[actionKey(item, action.id)]?.busy"
+                :disabled="!!item.loadError || !item.revision"
+                @click="runProviderAction(item, action)">
+                {{ actionStates[actionKey(item, action.id)]?.busy ? action.busyLabel ?? action.label : actionStates[actionKey(item, action.id)]?.label ?? action.label }}
+              </el-button>
+            </div>
           </div>
           <el-space class="itemActions" wrap>
             <providerCostSettings v-if="!item.loadError" :key="item.id" :providerId="item.id" :providerLabel="item.label" />
@@ -49,7 +59,7 @@ import axios from "axios";
 import { computed, defineAsyncComponent, onMounted, onBeforeUnmount, ref, shallowRef, type Component } from "vue";
 import { ElMessage } from "element-plus";
 import { IconPlus, IconEdit, IconTrash, IconDownload, IconCode, IconArrowUp } from "@tabler/icons-vue";
-import type { MediaProvider } from "@toonflow/provider-web/types";
+import type { MediaProvider, MediaProviderAction } from "@toonflow/provider-web/types";
 import { saveSettings } from "@/stores/settings";
 import { invalidateNodeModels } from "@toonflow/nodes-scaffold/nodeAi";
 import { getBuiltinSource, useBuiltinUpgrades } from "@/lib/builtinProviders";
@@ -70,7 +80,21 @@ const deletingFile = ref("");
 const fetchingFile = ref("");
 const upgradingFile = ref("");
 const busy = computed(() => !!fetchingFile.value || !!deletingFile.value || !!upgradingFile.value);
+type ActionState = { state: string; label: string; busy: boolean };
+const actionStates = ref<Record<string, ActionState>>({});
+const actionTimers = new Map<string, number>();
+const actionPollInterval = 10000;
 let loadRequest = 0;
+
+function actionKey(provider: MediaProvider, actionId: string) {
+  return `${provider.fileName}:${actionId}`;
+}
+
+function stopActionPolling(key: string) {
+  const timer = actionTimers.get(key);
+  if (timer !== undefined) window.clearInterval(timer);
+  actionTimers.delete(key);
+}
 
 function refreshInstalled(event: WindowEventMap["toonflow:plugin-installed"]) {
   if (event.detail.type === "provider") void loadProviders();
@@ -81,8 +105,50 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   loadRequest++;
+  for (const key of [...actionTimers.keys()]) stopActionPolling(key);
   window.removeEventListener("toonflow:plugin-installed", refreshInstalled);
 });
+
+async function runProviderAction(provider: MediaProvider, action: MediaProviderAction) {
+  const key = actionKey(provider, action.id);
+  const current = actionStates.value[key];
+  if (current?.busy) return;
+  actionStates.value[key] = { state: current?.state ?? "", label: action.busyLabel ?? action.label, busy: true };
+  try {
+    const { data } = await axios.post<{ code: number; data: { jobId: string }; message: string }>("/api/providers/media/action", {
+      fileName: provider.fileName, actionId: action.id, state: current?.state ?? "",
+    });
+    if (data.code !== 200 || !data.data?.jobId) throw new Error(data.message || "操作失败");
+    pollProviderAction(key, action, data.data.jobId);
+  } catch (error) {
+    actionStates.value[key] = { state: current?.state ?? "", label: current?.label ?? action.label, busy: false };
+    ElMessage.error(axios.isAxiosError(error) ? error.response?.data?.message || error.message : error instanceof Error ? error.message : "操作失败，请重试");
+  }
+}
+
+function pollProviderAction(key: string, action: MediaProviderAction, jobId: string) {
+  stopActionPolling(key);
+  const timer = window.setInterval(async () => {
+    try {
+      const { data } = await axios.get<{ code: number; data: { status: string; state: string; label: string; error: string } }>("/api/providers/media/actionStatus", { params: { jobId } });
+      const job = data.data;
+      if (!job) throw new Error("任务不存在或已过期");
+      if (job.status === "running") return;
+      stopActionPolling(key);
+      if (job.status === "failed") {
+        actionStates.value[key] = { state: "", label: action.label, busy: false };
+        ElMessage.error(job.error || "操作失败");
+        return;
+      }
+      actionStates.value[key] = { state: job.state, label: job.label, busy: false };
+    } catch (error) {
+      stopActionPolling(key);
+      actionStates.value[key] = { state: "", label: action.label, busy: false };
+      ElMessage.error(axios.isAxiosError(error) ? error.response?.data?.message || error.message : error instanceof Error ? error.message : "操作失败，请重试");
+    }
+  }, actionPollInterval);
+  actionTimers.set(key, timer);
+}
 
 async function loadProviders() {
   const request = ++loadRequest;

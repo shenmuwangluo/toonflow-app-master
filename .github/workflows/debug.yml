@@ -349,7 +349,7 @@ jobs:
           if [[ "$macCodesign" == '1' ]]; then
             xcrun stapler validate "$app"
           fi
-          pkgPath="$releaseDirectory/toonflow-$appVersion-macos-$packageArchitecture.pkg"
+          pkgPath="$releaseDirectory/weixiangShortvideo-$appVersion-macos-$packageArchitecture.pkg"
           test -s "$pkgPath"
           if [[ "$macCodesign" == '1' ]]; then
             pkgutil --check-signature "$pkgPath"

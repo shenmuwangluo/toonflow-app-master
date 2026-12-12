@@ -59,6 +59,23 @@
         gap: 8px 16px;
         margin-top: 16px;
 
+        .providerTopRow {
+          flex: 0 0 100%;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px 16px;
+        }
+
+        .providerButtonRow {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 4px;
+          margin-left: auto;
+        }
+
         .providerMeta {
           display: flex;
           flex-wrap: wrap;

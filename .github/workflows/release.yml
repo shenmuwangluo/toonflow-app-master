@@ -93,10 +93,10 @@ jobs:
             if (names.length !== 1) throw new Error(`${label} 安装包数量应为 1，实际为 ${names.length}`);
             return names[0];
           };
-          const windows = findInstaller("Windows x64", name => name === `toonflow-${version}-Setup.exe`);
-          const windowsArm = findInstaller("Windows ARM64", name => name === `toonflow-${version}-win-arm64-Setup.exe`);
-          const macArm = findInstaller("macOS ARM64", name => name === `toonflow-${version}-macos-arm64.pkg`);
-          const macIntel = findInstaller("macOS x64", name => name === `toonflow-${version}-macos-x64.pkg`);
+          const windows = findInstaller("Windows x64", name => name === `weixiangShortvideo-${version}-Setup.exe`);
+          const windowsArm = findInstaller("Windows ARM64", name => name === `weixiangShortvideo-${version}-win-arm64-Setup.exe`);
+          const macArm = findInstaller("macOS ARM64", name => name === `weixiangShortvideo-${version}-macos-arm64.pkg`);
+          const macIntel = findInstaller("macOS x64", name => name === `weixiangShortvideo-${version}-macos-x64.pkg`);
           const linux = findInstaller("Linux x64", name => name === `toonflow-${version}-linux-x64.deb`);
           const linuxArm = findInstaller("Linux ARM64", name => name === `toonflow-${version}-linux-arm64.deb`);
           const android = findInstaller("Android ARM64", name => name === `toonflow-${version}-android-arm64.apk`);
@@ -191,9 +191,9 @@ jobs:
           const plans = await Promise.all(targets.map(async target => {
             const prefix = `stable-${target.platform}-${target.arch}-`;
             const installers = names.filter(name => target.platform === "win"
-              ? name === (target.arch === "x64" ? `toonflow-${version}-Setup.exe` : `toonflow-${version}-win-arm64-Setup.exe`)
+              ? name === (target.arch === "x64" ? `weixiangShortvideo-${version}-Setup.exe` : `weixiangShortvideo-${version}-win-arm64-Setup.exe`)
               : target.platform === "linux" ? name === `toonflow-${version}-linux-${target.arch}.deb`
-              : name === `toonflow-${version}-macos-${target.arch}.pkg`);
+              : name === `weixiangShortvideo-${version}-macos-${target.arch}.pkg`);
             if (installers.length !== 1) throw new Error(`${prefix}安装包数量应为 1，实际为 ${installers.length}`);
             const manifestName = `${prefix}update.json`;
             if (!names.includes(manifestName)) throw new Error(`缺少更新清单：${manifestName}`);

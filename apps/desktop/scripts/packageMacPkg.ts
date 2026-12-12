@@ -2,6 +2,7 @@ import { chmodSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, realpathSyn
 import { file, write } from "@toonflow/file/bun";
 import { join, resolve } from "node:path";
 import desktopConfig from "../../../electrobun.config";
+import productName from "./productName";
 import readMacPackageIdentity from "../src/update/macPackageIdentity";
 
 if (process.platform !== "darwin" || !["x64", "arm64"].includes(process.arch)) {
@@ -144,6 +145,12 @@ trap 'exit 2' HUP INT TERM
   });
   const distribution = join(stagingDir, "distribution.xml");
   await run(["/usr/bin/productbuild", "--synthesize", "--package", component, distribution]);
+  // ACT: synthesize 生成的标题是 identifier；安装向导改用中文产品名，包与产物文件名保持 ASCII。
+  const distributionText = await file(distribution).text();
+  const titledDistribution = /<title>[^<]*<\/title>/.test(distributionText)
+    ? distributionText.replace(/<title>[^<]*<\/title>/, `<title>${productName}</title>`)
+    : distributionText.replace(/(<installer-gui-script[^>]*>)/, `$1\n    <title>${productName}</title>`);
+  await write(distribution, titledDistribution);
   // ACT: 直接使用系统 Installer 的继续、安装、完成向导，不再生成拖拽 DMG 或兼容脚本。
   const productArchive = join(stagingDir, "product.pkg");
   await run(["/usr/bin/productbuild", "--identifier", `${desktopConfig.app.identifier}.installer`, "--version", version,
