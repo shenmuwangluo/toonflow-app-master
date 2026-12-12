@@ -8,9 +8,6 @@
           </button>
         </nav>
         <div class="marketLinks">
-          <el-button tag="a" href="https://api.toonflow.net/console/plugIn" target="_blank" rel="noopener noreferrer" size="small" text :icon="IconExternalLink">
-            网页版市场
-          </el-button>
           <el-button tag="a" href="https://qcn7xdsqgc4z.feishu.cn/docx/KNBNd9naqolsy6xjAOCcEAkqnRd" target="_blank" rel="noopener noreferrer" size="small" text :icon="IconBook">
             开发者文档
           </el-button>
@@ -22,14 +19,6 @@
           <el-button size="small" nativeType="submit">搜索</el-button>
         </form>
         <div class="marketActions">
-          <el-button
-            size="small"
-            type="primary"
-            plain
-            :icon="IconCloudUpload"
-            :disabled="!accountToken"
-            :title="accountToken ? '上传插件到市场' : '请先在账号与余额中登录'"
-            @click="openUpload()">上传插件</el-button>
           <template v-if="activeTab === 'installed'">
             <el-button size="small" type="primary" :icon="IconUpload" :loading="installing" aria-label="安装本地插件" @click="pluginFileInput?.click()">
               安装插件
@@ -363,7 +352,7 @@ import { translate } from "@toonflow/i18n/vue";
 import axios from "axios";
 import parse from "semver/functions/parse";
 import { computed, defineAsyncComponent, markRaw, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { IconBox, IconBook, IconTool, IconFileText, IconExternalLink, IconSparkles2, IconUpload, IconCloudUpload, IconShare, IconStar, IconStarFilled, IconLink, IconSettings, IconCopy } from "@tabler/icons-vue";
+import { IconBox, IconBook, IconTool, IconFileText, IconSparkles2, IconUpload, IconCloudUpload, IconShare, IconStar, IconStarFilled, IconLink, IconSettings, IconCopy } from "@tabler/icons-vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { toonflowAccountToken as accountToken } from "@/stores/settings";
 import http from "@/lib/http";

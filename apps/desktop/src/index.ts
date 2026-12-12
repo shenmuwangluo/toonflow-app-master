@@ -116,7 +116,7 @@ async function start() {
     if (process.platform === "darwin") {
       // ACT: WKWebView 的 Command 编辑快捷键由原生菜单角色交给当前响应者处理。
       ApplicationMenu.setApplicationMenu([
-        { label: "Toonflow", submenu: [
+        { label: "魏翔-短视频", submenu: [
           { role: "about" },
           { type: "separator" },
           { role: "hide" },

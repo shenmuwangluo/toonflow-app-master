@@ -1,6 +1,7 @@
 name: Windows build
 
 # ACT: 仅用于在自有仓库复现 windowsX64 打包，复用 debug.yml 的 workflow_call 入口。
+# ACT: paths 只监听 workflow 文件；改一行本文件即可随代码推送触发一次构建。
 on:
   push:
     branches: [main]
