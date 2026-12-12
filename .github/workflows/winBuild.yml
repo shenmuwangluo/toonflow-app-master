@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - .github/workflows/winBuild.yml
+      - .github/workflows/debug.yml
   workflow_dispatch:
 
 permissions:
