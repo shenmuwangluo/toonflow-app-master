@@ -729,7 +729,7 @@ function applySearch() {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  if (error instanceof Error && "status" in error && error.status === 401) return translate("账号登录已失效，请到账号与余额重新登录");
+  if (error instanceof Error && "status" in error && error.status === 401) return "";
   if (axios.isAxiosError(error)) return typeof error.response?.data?.message === "string" ? error.response.data.message : fallback;
   return error instanceof Error ? error.message : fallback;
 }

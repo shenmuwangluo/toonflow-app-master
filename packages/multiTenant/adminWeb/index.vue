@@ -159,7 +159,8 @@ watch([userName, password], () => { userNameError.value = ""; passwordError.valu
 
 function sessionExpired() {
   authenticated.value = false;
-  requestError.value = translate("账号登录已失效，请重新登录");
+  // ACT: 会话失效不弹提示，直接回到未登录界面。
+  requestError.value = "";
 }
 
 async function loadState() {

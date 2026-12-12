@@ -155,7 +155,7 @@ async function refresh() {
     scheduleExpiryRefresh();
   } catch (error) {
     if (request.signal.aborted) return;
-    errorMessage.value = error instanceof Error && "status" in error && error.status === 401 ? "账号登录已失效，请重新登录"
+    errorMessage.value = error instanceof Error && "status" in error && error.status === 401 ? ""
       : error instanceof Error ? error.message : "获取赠送明细失败";
   } finally {
     if (activeRequest === request) loading.value = false;

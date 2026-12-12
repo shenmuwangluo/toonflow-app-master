@@ -177,8 +177,9 @@ async function refresh() {
     });
     if (!request.signal.aborted && props.token === token) models.value = result;
   } catch (error) {
+    // ACT: 401 不展示错误，登录态由账号面板自行处理。
     if (!request.signal.aborted) errorMessage.value = error instanceof Error && "status" in error && error.status === 401
-      ? "账号登录已失效，请重新登录" : error instanceof Error ? error.message : "获取模型列表失败";
+      ? "" : error instanceof Error ? error.message : "获取模型列表失败";
   } finally {
     if (activeRequest === request) loading.value = false;
   }

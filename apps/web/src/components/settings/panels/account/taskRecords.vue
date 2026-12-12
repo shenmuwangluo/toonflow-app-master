@@ -181,7 +181,7 @@ function formatTime(value: number | null) {
 }
 
 function requestError(error: unknown, fallback: string) {
-  if (error instanceof Error && "status" in error && error.status === 401) return translate("账号登录已失效，请重新登录");
+  if (error instanceof Error && "status" in error && error.status === 401) return "";
   return error instanceof Error ? error.message : fallback;
 }
 
