@@ -135,6 +135,8 @@ const mediaPriceCache = mediaPriceCacheHost[mediaPriceCacheKey] ??= (() => {
 })();
 
 export type NodeMediaResult = NodeImageResult | NodeVideoResult | NodeAudioResult;
+export type NodeCanvasResult = { id: string; label?: string } & ({ type: "text"; text: string; linkToSource?: boolean }
+  | { type: "image" | "video"; path: string; mimeType: string });
 type MediaTaskResult = { code: number; data: NodeMediaResult[] | null; message: string };
 export type NodeMediaTaskStatus = {
   taskId: string;
@@ -143,6 +145,7 @@ export type NodeMediaTaskStatus = {
   providerData?: unknown;
   nodeId?: string;
   canvasPath?: string;
+  canvasNodes?: NodeCanvasResult[];
   result?: MediaTaskResult;
 };
 export type NodeMediaTaskOptions = {

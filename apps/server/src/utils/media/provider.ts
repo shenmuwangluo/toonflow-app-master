@@ -40,6 +40,7 @@ export const mediaModelsSchema = z.array(z.object({
   rules: providerRulesSchema.optional(),
   imageSizes: z.array(z.string()).optional(),
   imageRatios: z.array(z.string()).optional(),
+  promptOptional: z.boolean().optional(),
   durationResolutionMap: z.array(z.object({
     duration: z.array(z.number()),
     resolution: z.array(z.string()),
@@ -632,7 +633,7 @@ export async function deleteMediaProvider(fileName: string, revision: string) {
 }
 
 export async function loadMediaProviderSource(source: string, config: Record<string, unknown> = {}, signal?: AbortSignal, fetchRequest = fetch, cwd?: string,
-  saveTaskData?: (data: ProviderTaskData) => Promise<void>, platformAccount = false) {
+  saveTaskData?: (data: ProviderTaskData) => Promise<void>, platformAccount = false, addCanvasNodes?: ProviderTools["addCanvasNodes"]) {
   signal?.throwIfAborted();
   const { id, value, terminal } = parseProvider(source);
   if (platformAccount && id !== "toonflow") invalid("账号媒体供应商 ID 必须为 toonflow", 403);
@@ -689,6 +690,7 @@ export async function loadMediaProviderSource(source: string, config: Record<str
       hash: Bun.hash,
       errorMessage: (value: unknown) => mediaErrorMessage(value, providerConfig),
       image: Bun.Image,
+      ...(addCanvasNodes ? { addCanvasNodes } : {}),
       media: createMediaTools(fetchRequest),
       audio: { convert: (input: Uint8Array, options: AudioConvertOptions) => convertAudio(input, options, signal) },
       ffmpeg: async () => {

@@ -9,7 +9,7 @@ import { audioGenerationSchema, imageGenerationSchema, videoGenerationSchema } f
 import { z } from "zod";
 import { error, errorFromCause, success } from "@/lib/responseFormat";
 import conf from "@/utils/conf";
-import { generateMedia, isMediaNotSubmitted, type MediaGenerationCheckpoint } from "@/utils/media/generation";
+import { canvasNodesSchema, generateMedia, isMediaNotSubmitted, type MediaGenerationCheckpoint } from "@/utils/media/generation";
 import { lockWorkspaceFiles, resolveWorkspacePath } from "@/utils/workspace/files";
 import { modelGateway } from "@/utils/multiTenant/gateway";
 import { readPriceReference } from "@/utils/media/priceReference";
@@ -23,6 +23,7 @@ const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 const mediaSchema = z.strictObject({ path: relativePathSchema, mimeType: z.string().min(1).max(256), mediaType: mediaTypeSchema });
 const checkpointSchema = z.strictObject({
   providerData: z.record(z.string(), z.json()).optional(),
+  canvasNodes: canvasNodesSchema(relativePathSchema).optional(),
   assets: z.array(z.strictObject({
     type: z.literal("url"), mediaType: mediaTypeSchema, url: z.string().regex(/^https?:\/\//i),
     mimeType: z.string().optional(), name: z.string().optional(),
@@ -261,8 +262,9 @@ function publicData(task: MediaTask) {
 }
 
 async function snapshot(task: MediaTask, owner?: AuthIdentity | null) {
-  const { taskId, state, nodeId, canvasPath, result } = task.record;
+  const { taskId, state, nodeId, canvasPath, result, checkpoint } = task.record;
   return { taskId, state, resumable: await resumable(task), nodeId, canvasPath,
+    ...(state !== "cancelled" && nodeId && canvasPath && checkpoint.canvasNodes ? { canvasNodes: checkpoint.canvasNodes } : {}),
     ...(owner?.role === "user" ? {} : { providerData: publicData(task) }), ...(result ? { result } : {}) };
 }
 
@@ -369,6 +371,8 @@ async function execute(task: MediaTask, resume: boolean) {
   try {
     const files = await generateMedia(record.cwd, record.mediaType!, record.request!, task.controller!.signal, {
       taskId: record.taskId, resume, checkpoint: record.checkpoint, modelRouteCipher: record.modelRouteCipher,
+      // 平台计费仍以主结果交付结算，不允许附加节点先于结算交付。
+      fromCanvas: !record.modelRouteCipher && !!(record.nodeId && record.canvasPath),
       save: patch => locked(task.key, async () => {
         if (record.state !== "running") throw new Error("生成已停止");
         Object.assign(record.checkpoint, patch);

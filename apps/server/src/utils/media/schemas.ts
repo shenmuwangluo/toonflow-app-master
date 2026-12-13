@@ -12,7 +12,8 @@ export const imageRatioSchema = z.string().regex(aspectRatioPattern);
 const sharedFields = {
   providerId: z.string().regex(/^[a-z][a-zA-Z0-9]{0,95}$/),
   modelId: z.string().trim().min(1).max(256),
-  prompt: z.string().trim().min(1).max(100000),
+  // 描述是否必填由模型 promptOptional 声明，在生成入口按模型校验。
+  prompt: z.string().trim().max(100000),
   other: z.record(z.string(), z.json()).optional(),
   outputDirectory: relativePath.optional(),
   images: z.array(imageReference).max(64).optional(),

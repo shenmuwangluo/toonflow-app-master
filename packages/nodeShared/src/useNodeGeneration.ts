@@ -1,8 +1,8 @@
 import { computed, inject, onScopeDispose, ref, watch, type Ref } from "vue";
-import { useNode, useVueFlow } from "@vue-flow/core";
+import { useNode, useVueFlow, type Edge, type Node } from "@vue-flow/core";
 import { nodeTools, z } from "@toonflow/nodes-scaffold/nodeTools";
 import { useNodePersistence, type NodePersistenceContext } from "@toonflow/nodes-scaffold/nodeDocument";
-import { findNodeModel, type NodeAudioRequest, type NodeImageRequest, type NodeMediaModel, type NodeMediaPrice, type NodeMediaPriceRequest, type NodeMediaResult, type NodeMediaTaskStatus, type NodeVideoRequest, type useNodeAi } from "@toonflow/nodes-scaffold/nodeAi";
+import { findNodeModel, type NodeAudioRequest, type NodeCanvasResult, type NodeImageRequest, type NodeMediaModel, type NodeMediaPrice, type NodeMediaPriceRequest, type NodeMediaResult, type NodeMediaTaskStatus, type NodeVideoRequest, type useNodeAi } from "@toonflow/nodes-scaffold/nodeAi";
 import type { NodeOutputs } from "@toonflow/nodes-scaffold/values";
 import { showNodeError } from "./showNodeError";
 import { sumMediaPrices, type useMediaPrice } from "./useMediaPrice";
@@ -19,6 +19,7 @@ export type NodeGenerationTask = {
   resumable?: boolean;
   providerData?: unknown;
   recoveryData?: unknown;
+  addedCanvasNodeIds?: string[];
   applied?: boolean;
 };
 
@@ -40,7 +41,7 @@ export type ConfirmMediaCost = (
 
 export function useNodeGeneration(outputs: Readonly<Ref<NodeOutputs>>, cancel: () => void, options?: GenerationOptions) {
   const { id, node } = useNode();
-  const { findNode } = useVueFlow();
+  const { addEdges, addNodes, findNode, getNodes, nodeTypes } = useVueFlow();
   const getPersistence = useNodePersistence();
   const confirmMediaCost = inject<ConfirmMediaCost | undefined>("confirmMediaCost", undefined);
   // ACT: 单任务仍保存为对象；批量任务（如多段重拍）保存为数组，整批一起成功、失败或取消。
@@ -132,7 +133,14 @@ export function useNodeGeneration(outputs: Readonly<Ref<NodeOutputs>>, cancel: (
         if (value.state) task.state = value.state;
         if (value.resumable !== undefined) task.resumable = value.resumable;
         if (value.providerData !== undefined) task.providerData = value.providerData;
-        if (before !== JSON.stringify([task.state, task.resumable, task.providerData])) {
+        const canvasNodes = value.canvasNodes?.filter(item => !task.addedCanvasNodeIds?.includes(item.id)) ?? [];
+        if (canvasNodes.length) {
+          signal.throwIfAborted();
+          if (getPersistence?.()?.canvasPath !== context.canvasPath) throw new Error("画布已切换，无法添加结果节点");
+          addCanvasNodes(canvasNodes);
+          task.addedCanvasNodeIds = [...(task.addedCanvasNodeIds ?? []), ...canvasNodes.map(item => item.id)];
+        }
+        if (canvasNodes.length || before !== JSON.stringify([task.state, task.resumable, task.providerData])) {
           const current = getPersistence?.();
           if (!current) throw new Error("画布已关闭，无法保存任务状态");
           await current.save(signal);
@@ -220,6 +228,40 @@ export function useNodeGeneration(outputs: Readonly<Ref<NodeOutputs>>, cancel: (
         throw error;
       }
     });
+  }
+
+  function addCanvasNodes(results: NodeCanvasResult[]) {
+    if (!results.length) return;
+    const position = node.computedPosition;
+    const x = position.x + (node.dimensions.width || 360) + 80;
+    let y = position.y;
+    const neighbours = [...getNodes.value].sort((left, right) => left.computedPosition.y - right.computedPosition.y);
+    const created: Node[] = [];
+    const resultLinks: Edge[] = [];
+    const labels = { image: "图片", text: "文本", video: "视频" };
+    const missing = new Set<string>();
+    for (const item of results) {
+      if (findNode(item.id)) continue;
+      const type = `remote-${item.type}Node`;
+      if (!nodeTypes?.value?.[type]) { missing.add(labels[item.type]); continue; }
+      for (const other of neighbours) {
+        const position = other.computedPosition;
+        if (position.x < x + 360 && position.x + (other.dimensions.width || 360) > x
+          && position.y < y + 360 && position.y + (other.dimensions.height || 360) > y) y = position.y + (other.dimensions.height || 360) + 40;
+      }
+      const label = item.label ?? labels[item.type];
+      const outputs = item.type === "text" ? { text: { dataType: "STRING", value: item.text } }
+        : { [item.type]: { dataType: item.type === "image" ? "IMAGE" : "VIDEO", value: { url: item.path, mimeType: item.mimeType } } };
+      created.push({ id: item.id, type, position: { x, y }, data: { label, outputs } });
+      if (item.type === "text" && item.linkToSource) {
+        resultLinks.push({ id: crypto.randomUUID(), source: id, target: item.id,
+          data: { resultLink: true }, style: { strokeDasharray: "6 5" }, ariaLabel: `结果关联：${label}` });
+      }
+      y += 400;
+    }
+    if (created.length) addNodes(created);
+    if (resultLinks.length) addEdges(resultLinks);
+    if (missing.size) showNodeError(`请先启用${[...missing].join("、")}节点插件`, "部分结果未显示");
   }
 
   async function finish(signal: AbortSignal) {

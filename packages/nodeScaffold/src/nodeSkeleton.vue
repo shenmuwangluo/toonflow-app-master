@@ -707,9 +707,11 @@ watch(
     if (props.readOnly || props.loading) return;
     removeEdges((edges) =>
       edges.filter(
-        (edge) =>
+        // 结果关联线没有数据端口，更新节点名称或端口时不移除。
+        (edge) => !(edge.data?.resultLink === true && !edge.sourceHandle && !edge.targetHandle) && (
           (edge.source === nodeId && !props.handles.some((item) => item.type === "source" && item.id === edge.sourceHandle)) ||
           (edge.target === nodeId && !props.handles.some((item) => item.type === "target" && item.id === edge.targetHandle))
+        )
       )
     );
     if (!documentTarget.value) updateNodeInternals([nodeId]);

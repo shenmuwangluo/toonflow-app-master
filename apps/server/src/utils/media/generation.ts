@@ -1,8 +1,9 @@
 import { t, translateMessage } from "@/lib/i18n";
 import { mkdir, readFile, realpath, stat, unlink } from "@toonflow/file";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { aspectRatioPattern, getQuoteTotal, type Provider, type ProviderTaskData } from "@toonflow/providers";
+import { aspectRatioPattern, getQuoteTotal, type Provider, type ProviderTaskData, type ProviderTools } from "@toonflow/providers";
+import { z } from "zod";
 import type { GeneratedMedia, MediaGenerationRequest, MediaModel, MediaReference } from "@toonflow/tools-scaffold/runtime";
 import conf from "@/utils/conf";
 import { getAccountProvider } from "@/utils/ai/provider";
@@ -13,8 +14,33 @@ import { detectMimeType, readPriceReference } from "@/utils/media/priceReference
 import { modelGateway } from "@/utils/multiTenant/gateway";
 
 const maxMediaSize = 100 * 1024 * 1024;
+const canvasNodeLimit = 16;
+const canvasNodeLabel = z.string().trim().min(1).max(120).optional();
+const canvasNodeText = {
+  text: z.string().max(16000).refine(value => !!value.trim()),
+  linkToSource: z.boolean().optional(),
+};
+const canvasMediaType = z.enum(["image", "video"]);
+const canvasMediaInput = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("url"), url: z.string().max(16000).regex(/^https?:\/\//i), mimeType: z.string().max(256).optional(), name: z.string().max(256).optional() }),
+  z.strictObject({ type: z.literal("base64"), data: z.string(), mimeType: z.string().max(256), name: z.string().max(256).optional() }),
+  z.strictObject({ type: z.literal("binary"), data: z.custom<Uint8Array>(value => ArrayBuffer.isView(value) && "BYTES_PER_ELEMENT" in value && value.BYTES_PER_ELEMENT === 1), mimeType: z.string().max(256), name: z.string().max(256).optional() }),
+]);
+const canvasNodesInput = z.array(z.union([
+  z.strictObject({ type: z.literal("text"), ...canvasNodeText, label: canvasNodeLabel }),
+  z.strictObject({ type: canvasMediaType, asset: canvasMediaInput, label: canvasNodeLabel }),
+])).min(1).max(canvasNodeLimit);
+export function canvasNodesSchema(relativePath: z.ZodType<string>) {
+  const fields = { id: z.uuid(), label: canvasNodeLabel };
+  return z.array(z.union([
+    z.strictObject({ ...fields, type: z.literal("text"), ...canvasNodeText }),
+    z.strictObject({ ...fields, type: canvasMediaType, path: relativePath, mimeType: z.string().min(1).max(256) }),
+  ])).min(1).max(canvasNodeLimit);
+}
+type CanvasResult = z.infer<ReturnType<typeof canvasNodesSchema>>[number];
 export type MediaGenerationCheckpoint = {
   providerData?: ProviderTaskData;
+  canvasNodes?: CanvasResult[];
   assets?: Extract<MediaAsset, { type: "url" }>[];
   assetCount?: number;
   files?: (GeneratedMedia & { index: number; hash: string })[];
@@ -25,6 +51,7 @@ type MediaGenerationTask = {
   resume: boolean;
   checkpoint: MediaGenerationCheckpoint;
   modelRouteCipher?: string;
+  fromCanvas?: boolean;
   save: (patch: Partial<MediaGenerationCheckpoint>) => Promise<void>;
 };
 const notSubmittedFailures = new WeakSet<object>();
@@ -72,6 +99,7 @@ export async function listMediaModels(): Promise<MediaModel[]> {
       supportsPrice: "supportsPrice" in provider && provider.supportsPrice === true,
       rules: model.rules,
       mode: model.mode, durationResolutionMap: model.durationResolutionMap, audio: model.audio,
+      promptOptional: model.promptOptional,
       ...(model.type === "audio" ? { voices: model.voices } : {}),
       ...(model.type === "image" ? {
         imageSizes: imageOptions(model.imageSizes, /^[^\u0000-\u001f\u007f]+$/),
@@ -199,16 +227,16 @@ async function prepareRequest<T>(directory: string | undefined, mediaType: "imag
 }
 
 async function configuredProvider(request: MediaGenerationRequest, mediaType: "image" | "video" | "audio", signal?: AbortSignal, directory?: string,
-  saveTaskData?: (data: ProviderTaskData) => Promise<void>, resume = false, modelRouteCipher?: string) {
+  saveTaskData?: (data: ProviderTaskData) => Promise<void>, resume = false, modelRouteCipher?: string, addCanvasNodes?: ProviderTools["addCanvasNodes"]) {
   if (modelGateway.enabled() || modelRouteCipher) {
     const { upstream } = await modelGateway.resolve(mediaType, request.providerId, request.modelId, modelRouteCipher, request);
-    const provider = await loadMediaProviderSource(upstream.source, upstream.config, signal, undefined, directory, saveTaskData, upstream.cloud);
+    const provider = await loadMediaProviderSource(upstream.source, upstream.config, signal, undefined, directory, saveTaskData, upstream.cloud, addCanvasNodes);
     return { provider, request: { ...request, providerId: provider.id, modelId: upstream.upstreamModelId } };
   }
   const info = await getMediaProvider(request.providerId);
   if (!resume && !info.models.some(model => model.id === request.modelId && model.type === mediaType)) invalid("所选媒体模型不存在或类型不匹配，请重新选择");
   const configurations = record(conf.get("settings", {}).mediaProviderConfigs);
-  const provider = await loadMediaProviderSource(info.source, record(configurations[info.id]), signal, undefined, directory, saveTaskData);
+  const provider = await loadMediaProviderSource(info.source, record(configurations[info.id]), signal, undefined, directory, saveTaskData, false, addCanvasNodes);
   return { provider, request };
 }
 
@@ -273,7 +301,6 @@ async function executeMedia(
   markSubmitted: () => void,
 ): Promise<GeneratedMedia[]> {
   signal?.throwIfAborted();
-  if (!request.prompt.trim()) invalid("请输入生成提示词");
   const modelRouteCipher = task?.modelRouteCipher;
   const directory = await realpath(cwd);
   const outputDirectory = request.outputDirectory ?? "assets/generated";
@@ -295,9 +322,44 @@ async function executeMedia(
   if (checkpoint?.assetCount && saved.size === checkpoint.assetCount && [...saved.keys()].every(index => index >= 0 && index < checkpoint.assetCount!)) {
     return Array.from({ length: checkpoint.assetCount }, (_, index) => saved.get(index)!);
   }
+  const addedCanvasNodes = checkpoint?.canvasNodes ?? [];
+  const alreadyAdded = addedCanvasNodes.length > 0;
+  let addingNodes = false;
+  const addCanvasNodes: ProviderTools["addCanvasNodes"] = task?.fromCanvas ? async nodes => {
+    signal?.throwIfAborted();
+    // 恢复已有画布结果的任务不会再创建相同节点。
+    if (alreadyAdded) return;
+    if (addingNodes) invalid("请等待上一批结果节点添加完成");
+    const parsed = canvasNodesInput.safeParse(nodes);
+    if (!parsed.success || addedCanvasNodes.length + parsed.data.length > canvasNodeLimit) invalid("结果节点格式无效或数量超过 16 个");
+    addingNodes = true;
+    try {
+      const results: CanvasResult[] = [];
+      for (const item of parsed.data) {
+        signal?.throwIfAborted();
+        const id = crypto.randomUUID();
+        if (item.type === "text") { results.push({ ...item, id }); continue; }
+        const { bytes, mimeType } = await assetBytes({ ...item.asset, mediaType: item.type }, item.type, signal);
+        // 图片、视频归各自的结果节点，删除原节点不会影响它们的文件。
+        const path = `assets/${id}/result.${mediaExtensions[mimeType]}`;
+        const target = await resolveWorkspacePath(directory, path, true);
+        const release = lockWorkspaceFiles([target.path]);
+        try {
+          await mkdir(dirname(target.path), { recursive: true });
+          signal?.throwIfAborted();
+          await writeWorkspaceFile(target.path, bytes, true);
+        } finally { release(); }
+        results.push({ id, type: item.type, label: item.label, mimeType, path });
+      }
+      signal?.throwIfAborted();
+      await task.save({ canvasNodes: [...addedCanvasNodes, ...results] });
+      addedCanvasNodes.push(...results);
+    } finally { addingNodes = false; }
+  } : undefined;
   let finish = () => {};
-  const resumeAssets = async () => {
-    const { provider } = await configuredProvider(request, mediaType, signal, directory, data => task!.save({ providerData: data }), true, modelRouteCipher);
+  const resumeAssets = async (refresh = false) => {
+    const addNodes = refresh && addCanvasNodes ? async () => {} : addCanvasNodes;
+    const { provider } = await configuredProvider(request, mediaType, signal, directory, data => task!.save({ providerData: data }), true, modelRouteCipher, addNodes);
     if (!checkpoint?.providerData || !provider.resumeTask) invalid("该任务没有可恢复的供应商凭据，不能重新提交生成");
     requireGenerationMode(task);
     finish();
@@ -314,12 +376,14 @@ async function executeMedia(
       assets = checkpoint?.assets ?? await resumeAssets();
     } else {
       const { provider, request: upstreamRequest } = await configuredProvider(request, mediaType, signal, directory,
-        task ? data => task.save({ providerData: data }) : undefined, false, modelRouteCipher);
+        task ? data => task.save({ providerData: data }) : undefined, false, modelRouteCipher, addCanvasNodes);
       const generate = mediaType === "image" ? provider.generateImage : mediaType === "video" ? provider.generateVideo : provider.generateAudio;
       if (typeof generate !== "function") invalid(t`此供应商不支持${translateMessage({ image: "图片", video: "视频", audio: "音频" }[mediaType])}生成`);
       const rules = Array.isArray(provider.rules) ? provider.rules : [];
       if (provider.id !== "toonflow" && rules.some(rule => rule.field === "apiKey")
         && (typeof provider.config.apiKey !== "string" || !provider.config.apiKey.trim())) invalid("请先在媒体模型设置中配置供应商 API Key");
+      // 只有声明 promptOptional 的模型允许空描述，其余保持原必填校验。
+      if (!upstreamRequest.prompt.trim() && provider.models.find(model => model.id === upstreamRequest.modelId)?.promptOptional !== true) invalid("请输入生成提示词");
       const { type, ...parameters } = await prepareRequest(directory, mediaType, upstreamRequest, readReference, signal);
       signal?.throwIfAborted();
       requireGenerationMode(task);
@@ -342,7 +406,7 @@ async function executeMedia(
       catch (cause) {
         if (refreshed || !checkpoint?.providerData || (cause as { code?: string } | null)?.code !== "MEDIA_ASSET_URL_EXPIRED") throw cause;
         // 下载地址过期时只重新查询原任务一次，不重提生成，也不无限重试同一失效地址。
-        assets = await resumeAssets();
+        assets = await resumeAssets(true);
         refreshed = true;
         if (!Array.isArray(assets) || assets.length !== checkpoint.assetCount) invalid("恢复任务的结果数量发生变化");
         await task!.save({ assets: resumableAssets(assets, mediaType) });

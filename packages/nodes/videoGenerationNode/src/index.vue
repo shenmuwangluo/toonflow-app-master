@@ -123,7 +123,7 @@
             <el-button
               class="sendButton"
               :icon="running ? IconPlayerStop : IconArrowUp"
-              :disabled="costBlocked || actions?.processing || cancelling || deleting || uploading || (!generating && !pendingRecovery && (!selectedModel || (data.retake ? !retakeReady : !generationPrompt)))"
+              :disabled="costBlocked || actions?.processing || cancelling || deleting || uploading || (!generating && !pendingRecovery && (!selectedModel || (data.retake ? !retakeReady : !canGeneratePrompt)))"
               :title="running ? '停止生成' : pendingRecovery ? '复查任务' : data.retake ? '重拍所选片段' : '生成视频'"
               :aria-label="running ? '停止生成' : pendingRecovery ? '复查任务' : data.retake ? '重拍所选片段' : '生成视频'"
               @click="running ? generationState.cancel().catch(error => showNodeError(error, '停止生成失败')) : startGeneration().catch((error) => showNodeError(error, '视频生成失败'))" />
@@ -507,6 +507,9 @@ function getGenerationPrompt(prompt: string, references = refList.value) {
     .join("\n\n");
 }
 const generationPrompt = computed(() => getGenerationPrompt(data.value.prompt));
+// 模型声明描述可选时（如视频反推词）允许空描述提交，参考素材仍由模型自行校验。
+const promptOptional = computed(() => selectedModel.value?.promptOptional === true);
+const canGeneratePrompt = computed(() => !!generationPrompt.value || promptOptional.value);
 // 报价和提交都按稳定 ID 解析提示词引用，顺序变化后仍对应同一份请求。
 function resolvePrompt(section: Pick<RetakeClip, "prompt" | "promptModel">, clipLength?: number) {
   if (!section.promptModel.length) return section.prompt;
@@ -724,7 +727,8 @@ async function startGeneration() {
   if (unsupported) throw new Error(`当前模型不支持 ${unsupported.length} 秒片段四舍五入后的 ${Math.round(unsupported.length)} 秒，请调整片段时长`);
   const inputs = data.value.retake ? retakeInputs.value : [generationInput.value];
   if (!inputs.every(Boolean)) throw new Error("提示词引用的素材已失效，请重新选择引用");
-  if (inputs.some(input => !input!.prompt)) throw new Error("请输入生成提示词");
+  // 视频反推词等模型可空描述；重拍仍逐段要求提示词。
+  if (inputs.some(input => !input!.prompt) && (data.value.retake || !promptOptional.value)) throw new Error("请输入生成提示词");
   if (refList.value.some(item => item.value === undefined)) throw new Error("引用节点暂无内容，请先补充引用内容");
   for (const match of inputs.flatMap(input => [...input!.prompt.matchAll(/\{\{ref (\d+)\}\}/g)])) {
     const reference = refList.value[Number(match[1]) - 1];

@@ -21,6 +21,8 @@ interface ProviderModel<TRules extends readonly ProviderFormRule[] = readonly Pr
   audio?: "optional" | boolean;
   imageSizes?: string[];
   imageRatios?: string[];
+  /** 该模型允许描述为空（如反推词只用参考图）；缺省要求提示词非空。 */
+  promptOptional?: boolean;
   /** 一行中的时长、分辨率和比例可任意组合。同一时长与分辨率匹配多行时合并比例。旧行省略 ratio 或传 [] 时界面沿用通用视频比例。 */
   durationResolutionMap?: { duration: number[]; resolution: string[]; ratio?: string[] }[];
   voices?: { title: string; voice: string }[];
@@ -65,6 +67,9 @@ type MediaInput =
 
 type MediaAsset = MediaInput & { mediaType: "image" | "video" | "audio" };
 
+type ProviderCanvasNode = { type: "text"; text: string; label?: string; linkToSource?: boolean }
+  | { type: "image" | "video"; asset: MediaInput; label?: string };
+
 type MediaImageInfo = { width: number; height: number; format: string };
 type MediaImageResizeOptions = { width?: number; height?: number; format?: "jpeg" | "png" | "webp"; quality?: number };
 
@@ -93,6 +98,12 @@ interface ProviderTools {
   errorMessage(value: unknown): string;
   hash: typeof Bun.hash;
   image: typeof Bun.Image;
+  /**
+   * 仅独立模式中由画布节点发起的生成任务可用。在当前节点旁添加独立结果，每次任务最多 16 个；支持混合文本、图片和视频。
+   * 文本可设 linkToSource: true，用虚线标出来源，不传递节点数据。必须 await；不要传入密钥或完整供应商响应。调用不替代原有媒体返回值。
+   * @example await this.tool.addCanvasNodes?.([{ type: "text", label: "音色 ID", text: voiceId }]);
+   */
+  addCanvasNodes?: (nodes: ProviderCanvasNode[]) => Promise<void>;
   /** 公共图片基础处理工具；供应商可在 processMedia 中按自身模型能力使用。 */
   media: {
     inspectImage(input: MediaInput): Promise<MediaImageInfo>;

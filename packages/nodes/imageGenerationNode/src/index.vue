@@ -97,7 +97,7 @@
             <el-button
               class="sendButton"
               :icon="running ? IconPlayerStop : IconArrowUp"
-              :disabled="costBlocked || toolDialog?.busy || cancelling || deleting || uploading || (!generating && (editor?.busy || (!pendingRecovery && (!generationPrompt || !selectedModel))))"
+              :disabled="costBlocked || toolDialog?.busy || cancelling || deleting || uploading || (!generating && (editor?.busy || (!pendingRecovery && !!generationInputError)))"
               :title="running ? '停止生成' : pendingRecovery ? '复查任务' : '生成图片'"
               :aria-label="running ? '停止生成' : pendingRecovery ? '复查任务' : '生成图片'"
               @click="running ? generationState.cancel().catch(error => showNodeError(error, '停止生成失败')) : startGeneration().catch((error) => showNodeError(error, '图片生成失败'))" />
@@ -211,6 +211,8 @@ const generationPrompt = computed(() =>
     .filter(Boolean)
     .join("\n\n")
 );
+// 模型声明描述可选时（如图片反推词）允许空描述提交，参考图数量仍由模型自行校验。
+const promptOptional = computed(() => selectedModel.value?.promptOptional === true);
 const generationInput = computed<Omit<NodeImageRequest, "directory"> | undefined>(() => {
   const choice = selectedModel.value;
   if (!choice) return;
@@ -232,6 +234,10 @@ const generationInput = computed<Omit<NodeImageRequest, "directory"> | undefined
     if (mapping.length) input.prompt += `\n当前节点参考编号对应关系：${mapping.join("；")}。`;
   }
   return input;
+});
+const generationInputError = computed(() => {
+  if (!generationInput.value) return "请先选择图片模型";
+  return generationPrompt.value || promptOptional.value ? "" : "请输入生成提示词";
 });
 const priceInput = computed(() => {
   const input = generationInput.value;
@@ -363,10 +369,9 @@ async function startGeneration() {
     return { status: "generating" };
   }
   const input = generationInput.value;
-  if (!generationPrompt.value) throw new Error("请输入生成提示词");
+  if (!input || generationInputError.value) throw new Error(generationInputError.value);
   const references = refList.value.filter(item => !data.value.inpaint || item.dataType !== "IMAGE" || item.value?.url !== data.value.inpaint.source);
   if (references.some(item => item.value === undefined)) throw new Error("引用节点暂无内容，请先补充引用内容");
-  if (!input) throw new Error("请先选择图片模型");
   const controller = new AbortController();
   const inpaintData: ImageInpaint | undefined = data.value.inpaint && JSON.parse(JSON.stringify(data.value.inpaint));
   generationController = controller;
