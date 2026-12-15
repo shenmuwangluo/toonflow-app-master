@@ -21,6 +21,8 @@ interface ProviderModel<TRules extends readonly ProviderFormRule[] = readonly Pr
   audio?: "optional" | boolean;
   imageSizes?: string[];
   imageRatios?: string[];
+  /** 模型说明，支持换行与 http(s) 链接；显示在下拉选项的说明图标里，最多 500 字。 */
+  description?: string;
   /** 该模型允许描述为空（如反推词只用参考图）；缺省要求提示词非空。 */
   promptOptional?: boolean;
   /** 一行中的时长、分辨率和比例可任意组合。同一时长与分辨率匹配多行时合并比例。旧行省略 ratio 或传 [] 时界面沿用通用视频比例。 */

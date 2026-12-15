@@ -109,6 +109,8 @@ ComfyUI 接入分支（仅在我的资料或回答涉及 ComfyUI 时使用）
     { "duration": [4], "resolution": ["1080p"], "ratio": ["21:9"] }
   ]
   这些值仅用于演示分组。请按实际资料填写，只支持一个比例也写成单项数组。修改旧供应商时，保留与本次修改无关的映射。旧行省略 ratio 或使用空数组时，界面会显示通用比例，实际支持范围仍以厂商资料为准。
+- 模型可声明可选的 description（纯文本，最多 500 字），显示在画布模型下拉选项右侧的说明图标里。用 \\n 换行；以 http:// 或 https:// 开头的地址会渲染为可点击链接，点击在新窗口打开。description 只写“这个模型干什么、要不要写提示词、结果去哪”，不贴整篇接入文档；不写就不显示图标。description 只影响展示，不参与生成与计费。
+- 只在确实不需要用户写提示词时声明 "promptOptional": true（如图片反推词、视频反推词、转高清）。声明后画布允许空描述提交，参考素材数量仍由生成方法校验；重拍等逐段填写的场景不受影响。
 
 运行约定：
 - 生成方法使用普通 async 方法而非箭头函数，通过 this.config.apiKey 取得用户配置，通过 this.signal 取得取消信号，通过 this.tool.fetch 发起请求。不得硬编码真实密钥或把鉴权信息写入日志、错误消息和返回结果。
@@ -125,6 +127,7 @@ ComfyUI 接入分支（仅在我的资料或回答涉及 ComfyUI 时使用）
 - 对照模型声明映射公共请求字段。参考素材可能是 URL、Base64 或二进制，由适配器按厂商协议转换；需要上传素材时，也应在适配器内完成。明确校验无法支持的字段，不要悄悄丢掉参考图、首尾帧、参考视频或音频。request.other 只用于厂商专属参数，不允许覆盖鉴权信息或绕过公共字段校验。
 - generateVideo 收到的 request.duration、request.resolution 和 request.ratio 都是单值。按目标模型校验本次组合，再把所选比例映射到厂商的比例参数或实际宽高。对不支持的组合，在提交生成前报错。请求省略可选值时按已确认的上游默认行为处理。实现 getPrice 时，估价也使用本次请求的同一组规格。
 - 没有明确要求时，不添加检查更新、自动升级或其他与模型生成无关的行为。
+- 需要把结果展示为画布节点时（例如反推词文本、附带音色 ID），在生成方法里 await this.tool.addCanvasNodes?.(nodes)，不要返回给宿主额外的展示字段。nodes 支持 { type: "text", text, label?, linkToSource? }、{ type: "image" | "video", asset: MediaInput, label? }，每次任务最多 16 个；文本可设 linkToSource: true，用虚线标出来源节点。该能力只在画布节点发起的任务里存在，直接调用接口或调试面板时为 undefined，必须用可选链并给出可读提示，同时保持原有媒体返回值不变。
 
 以下嵌入 packages/providers/types.d.ts 的当前内容；FfmpegFactory 直接使用 @renmu/fluent-ffmpeg 的原生类型。这是 Toonflow 的接口类型约定，请以此为准，不需要用户阅读、修改或额外提供：
 

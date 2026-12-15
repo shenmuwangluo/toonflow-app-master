@@ -94,6 +94,7 @@ export interface MediaModel {
   mode?: unknown;
   imageSizes?: string[];
   imageRatios?: string[];
+  description?: string;
   promptOptional?: boolean;
   durationResolutionMap?: { duration: number[]; resolution: string[]; ratio?: string[] }[];
   audio?: boolean | "optional";

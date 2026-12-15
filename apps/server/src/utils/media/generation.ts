@@ -99,6 +99,7 @@ export async function listMediaModels(): Promise<MediaModel[]> {
       supportsPrice: "supportsPrice" in provider && provider.supportsPrice === true,
       rules: model.rules,
       mode: model.mode, durationResolutionMap: model.durationResolutionMap, audio: model.audio,
+      description: model.description,
       promptOptional: model.promptOptional,
       ...(model.type === "audio" ? { voices: model.voices } : {}),
       ...(model.type === "image" ? {

@@ -40,6 +40,8 @@ export const mediaModelsSchema = z.array(z.object({
   rules: providerRulesSchema.optional(),
   imageSizes: z.array(z.string()).optional(),
   imageRatios: z.array(z.string()).optional(),
+  // 菜单说明支持换行与链接，按纯文本保存，链接在界面渲染时识别。
+  description: z.string().trim().min(1).max(500).optional(),
   promptOptional: z.boolean().optional(),
   durationResolutionMap: z.array(z.object({
     duration: z.array(z.number()),

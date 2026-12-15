@@ -103,7 +103,7 @@
                 :key="item.modelId"
                 :label="item.label"
                 :value="getNodeModelKey(item)">
-                <modelLabel :label="item.label" :providerId="item.providerId" :modelId="item.modelId" />
+                <modelLabel :label="item.label" :providerId="item.providerId" :modelId="item.modelId" :description="item.description" />
               </el-option>
             </el-option-group>
           </modelSelect>

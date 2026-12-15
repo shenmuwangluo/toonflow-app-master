@@ -11,8 +11,8 @@
     :closeOnPressEscape="!saving"
     :showClose="!saving">
     <el-tabs v-if="!provider" v-model="mode" class="providerTabs">
-      <el-tab-pane label="内置供应商" name="builtin" :disabled="navigationDisabled" />
       <el-tab-pane label="自定义供应商" name="custom" :disabled="navigationDisabled" />
+      <el-tab-pane label="内置供应商" name="builtin" :disabled="navigationDisabled" />
     </el-tabs>
     <div class="providerLayout" :class="{ providerEditing: !!provider || mode === 'custom' }">
       <aside v-if="!provider && mode === 'builtin'" class="providerSidebar" aria-label="选择厂商">
@@ -136,7 +136,7 @@ import { withTerminalConfirm } from "@/lib/pluginInstallConfirmation";
 
 const { provider } = defineProps<{ provider?: MediaProvider }>();
 const visible = defineModel<boolean>({ default: false });
-const mode = ref<"builtin" | "custom">("builtin");
+const mode = ref<"builtin" | "custom">("custom");
 const emit = defineEmits<{ added: [provider: MediaProvider]; saved: [provider: MediaProvider] }>();
 const { vendors, selectedProvider, activeProvider, source: builtinSource, listLoading, sourceLoading: builtinSourceLoading,
   listError, sourceError, listRefresh, sourceRefresh } = useBuiltinProviders<MediaProvider>("media", () => visible.value && !provider && mode.value === "builtin");
@@ -194,7 +194,7 @@ watch(visible, value => {
   agentOpening = undefined;
   openingAgent.value = false;
   if (!value) { agentVisible.value = false; return; }
-  mode.value = provider ? "custom" : "builtin";
+  mode.value = "custom";
   activeTab.value = provider ? "code" : "file";
   promptExpanded.value = false;
   formApi.value = undefined;

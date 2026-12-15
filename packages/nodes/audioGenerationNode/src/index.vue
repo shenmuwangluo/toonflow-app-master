@@ -44,7 +44,7 @@
             <template #label="{ label }"><modelLabel :label="label" :providerId="selectedModel?.providerId" :modelId="selectedModel?.modelId" /></template>
             <el-option-group v-for="provider in modelGroups" :key="provider.id" :label="provider.label">
               <el-option v-for="item in provider.models" :key="item.modelId" :label="item.label" :value="getNodeModelKey(item)">
-                <modelLabel :label="item.label" :providerId="item.providerId" :modelId="item.modelId" />
+                <modelLabel :label="item.label" :providerId="item.providerId" :modelId="item.modelId" :description="item.description" />
               </el-option>
             </el-option-group>
           </modelSelect>
